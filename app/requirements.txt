@@ -1,0 +1,14 @@
+beautifulsoup4==4.15.0
+certifi==2026.11.20
+charset-normalizer==3.5.3
+idna==3.22
+lxml==6.2.1
+python-dateutil==4.0.0
+requests==2.34.2
+send2trash==2.2.0
+soupsieve==4.1.6
+typing-extensions==4.16.0
+tzdata==2026.6
+urllib3==2.8.1
+playwright==1.66.1
+greenlet==3.5.6
