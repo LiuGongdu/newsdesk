@@ -1,0 +1,402 @@
+[
+  {
+    "group": "综合财经",
+    "name": "第一财经",
+    "url": "https://www.yicai.com/",
+    "region": "中国大陆",
+    "tier": "高",
+    "alias": "一财"
+  },
+  {
+    "group": "综合财经",
+    "name": "财新网",
+    "url": "https://www.caixin.com/",
+    "region": "中国大陆",
+    "tier": "高",
+    "alias": ""
+  },
+  {
+    "group": "综合财经",
+    "name": "界面新闻",
+    "url": "https://www.jiemian.com/",
+    "region": "中国大陆",
+    "tier": "高",
+    "alias": ""
+  },
+  {
+    "group": "综合财经",
+    "name": "经济观察报",
+    "url": "https://www.eeo.com.cn/",
+    "region": "中国大陆",
+    "tier": "高",
+    "alias": ""
+  },
+  {
+    "group": "证券市场",
+    "name": "财联社",
+    "url": "https://www.cls.cn/",
+    "region": "中国大陆",
+    "tier": "高",
+    "alias": ""
+  },
+  {
+    "group": "证券市场",
+    "name": "证券时报",
+    "url": "https://www.stcn.com/",
+    "region": "中国大陆",
+    "tier": "高",
+    "alias": "证券时报网"
+  },
+  {
+    "group": "证券市场",
+    "name": "中国证券报",
+    "url": "https://www.cs.com.cn/",
+    "region": "中国大陆",
+    "tier": "高",
+    "alias": "中证网"
+  },
+  {
+    "group": "证券市场",
+    "name": "上海证券报",
+    "url": "https://www.cnstock.com/",
+    "region": "中国大陆",
+    "tier": "高",
+    "alias": "中国证券网"
+  },
+  {
+    "group": "产业与商业",
+    "name": "36氪",
+    "url": "https://36kr.com/",
+    "region": "中国大陆",
+    "tier": "高",
+    "alias": ""
+  },
+  {
+    "group": "产业与商业",
+    "name": "虎嗅",
+    "url": "https://www.huxiu.com/",
+    "region": "中国大陆",
+    "tier": "高",
+    "alias": ""
+  },
+  {
+    "group": "产业与商业",
+    "name": "钛媒体",
+    "url": "https://www.tmtpost.com/",
+    "region": "中国大陆",
+    "tier": "高",
+    "alias": ""
+  },
+  {
+    "group": "政府与政策",
+    "name": "中国政府网",
+    "url": "https://www.gov.cn/",
+    "region": "中国大陆",
+    "tier": "高",
+    "alias": ""
+  },
+  {
+    "group": "政府与政策",
+    "name": "发改委",
+    "url": "https://www.ndrc.gov.cn/",
+    "region": "中国大陆",
+    "tier": "高",
+    "alias": ""
+  },
+  {
+    "group": "政府与政策",
+    "name": "工信部",
+    "url": "https://www.miit.gov.cn/",
+    "region": "中国大陆",
+    "tier": "高",
+    "alias": ""
+  },
+  {
+    "group": "政府与政策",
+    "name": "财政部",
+    "url": "https://www.mof.gov.cn/",
+    "region": "中国大陆",
+    "tier": "高",
+    "alias": ""
+  },
+  {
+    "group": "政府与政策",
+    "name": "央行",
+    "url": "https://www.pbc.gov.cn/",
+    "region": "中国大陆",
+    "tier": "高",
+    "alias": ""
+  },
+  {
+    "group": "政府与政策",
+    "name": "国家统计局",
+    "url": "https://www.stats.gov.cn/",
+    "region": "中国大陆",
+    "tier": "高",
+    "alias": ""
+  },
+  {
+    "group": "国际财经",
+    "name": "Reuters",
+    "url": "https://www.reuters.com/",
+    "region": "英国",
+    "tier": "高",
+    "alias": "路透社"
+  },
+  {
+    "group": "国际财经",
+    "name": "Bloomberg",
+    "url": "https://www.bloomberg.com/",
+    "region": "美国",
+    "tier": "高",
+    "alias": "彭博社"
+  },
+  {
+    "group": "国际财经",
+    "name": "FT",
+    "url": "https://www.ft.com/",
+    "region": "英国",
+    "tier": "高",
+    "alias": "英国金融时报 Financial Times"
+  },
+  {
+    "group": "国际财经",
+    "name": "经济学人",
+    "url": "https://www.economist.com/",
+    "region": "英国",
+    "tier": "高",
+    "alias": "The Economist"
+  },
+  {
+    "name": "每日经济新闻",
+    "group": "综合财经",
+    "url": "https://www.nbd.com.cn/",
+    "region": "中国大陆",
+    "tier": "高",
+    "alias": "每经网"
+  },
+  {
+    "name": "21世纪经济报道",
+    "group": "综合财经",
+    "url": "https://www.21jingji.com/",
+    "region": "中国大陆",
+    "tier": "高",
+    "alias": ""
+  },
+  {
+    "name": "证监会",
+    "group": "政府与政策",
+    "url": "https://www.csrc.gov.cn/",
+    "region": "中国大陆",
+    "tier": "高",
+    "alias": ""
+  },
+  {
+    "name": "华尔街日报",
+    "group": "国际财经",
+    "url": "https://www.wsj.com/",
+    "region": "美国",
+    "tier": "高",
+    "alias": "WSJ Wall Street Journal"
+  },
+  {
+    "name": "日本经济新闻",
+    "group": "国际财经",
+    "url": "https://www.nikkei.com/",
+    "region": "日本",
+    "tier": "高",
+    "alias": "Nikkei 日经"
+  },
+  {
+    "name": "新华网",
+    "group": "中央与综合",
+    "url": "https://www.news.cn/",
+    "region": "中国大陆",
+    "tier": "低",
+    "alias": ""
+  },
+  {
+    "name": "人民网",
+    "group": "中央与综合",
+    "url": "https://www.people.com.cn/",
+    "region": "中国大陆",
+    "tier": "低",
+    "alias": ""
+  },
+  {
+    "name": "央视网",
+    "group": "中央与综合",
+    "url": "https://www.cctv.com/",
+    "region": "中国大陆",
+    "tier": "低",
+    "alias": ""
+  },
+  {
+    "name": "中新网",
+    "group": "中央与综合",
+    "url": "https://www.chinanews.com.cn/",
+    "region": "中国大陆",
+    "tier": "低",
+    "alias": ""
+  },
+  {
+    "name": "澎湃新闻",
+    "group": "社会与深度",
+    "url": "https://www.thepaper.cn/",
+    "region": "中国大陆",
+    "tier": "低",
+    "alias": ""
+  },
+  {
+    "name": "新京报",
+    "group": "社会与深度",
+    "url": "https://www.bjnews.com.cn/",
+    "region": "中国大陆",
+    "tier": "低",
+    "alias": ""
+  },
+  {
+    "name": "南方周末",
+    "group": "社会与深度",
+    "url": "https://www.infzm.com/",
+    "region": "中国大陆",
+    "tier": "低",
+    "alias": ""
+  },
+  {
+    "name": "南华早报",
+    "group": "港澳台综合",
+    "url": "https://www.scmp.com/",
+    "region": "中国香港",
+    "tier": "低",
+    "alias": "SCMP"
+  },
+  {
+    "name": "中央社",
+    "group": "港澳台综合",
+    "url": "https://www.cna.com.tw/",
+    "region": "中国台湾",
+    "tier": "低",
+    "alias": "中央通讯社 CNA"
+  },
+  {
+    "name": "联合早报 · Lianhe Zaobao",
+    "group": "国际报刊与数字媒体",
+    "url": "https://www.zaobao.com.sg/",
+    "region": "新加坡",
+    "tier": "低",
+    "alias": ""
+  },
+  {
+    "name": "美联社 · Associated Press",
+    "group": "国际通讯社",
+    "url": "https://apnews.com/",
+    "region": "美国",
+    "tier": "低",
+    "alias": ""
+  },
+  {
+    "name": "纽约时报",
+    "group": "国际报刊与数字媒体",
+    "url": "https://www.nytimes.com/",
+    "region": "美国",
+    "tier": "低",
+    "alias": "NYT New York Times"
+  },
+  {
+    "name": "英国广播公司 · BBC News",
+    "group": "国际广播电视",
+    "url": "https://www.bbc.com/news",
+    "region": "英国",
+    "tier": "低",
+    "alias": ""
+  },
+  {
+    "name": "世界报",
+    "group": "国际报刊与数字媒体",
+    "url": "https://www.lemonde.fr/",
+    "region": "法国",
+    "tier": "低",
+    "alias": "Le Monde"
+  },
+  {
+    "name": "明镜周刊",
+    "group": "国际报刊与数字媒体",
+    "url": "https://www.spiegel.de/",
+    "region": "德国",
+    "tier": "低",
+    "alias": "Der Spiegel"
+  },
+  {
+    "name": "日本放送协会 · NHK WORLD-JAPAN",
+    "group": "国际广播电视",
+    "url": "https://www3.nhk.or.jp/nhkworld/en/news/",
+    "region": "日本",
+    "tier": "低",
+    "alias": ""
+  },
+  {
+    "name": "韩联社 · Yonhap News",
+    "group": "国际通讯社",
+    "url": "https://en.yna.co.kr/",
+    "region": "韩国",
+    "tier": "低",
+    "alias": ""
+  },
+  {
+    "name": "塔斯社",
+    "group": "国际通讯社",
+    "url": "https://tass.ru/",
+    "region": "俄罗斯",
+    "tier": "低",
+    "alias": "TASS"
+  },
+  {
+    "name": "半岛电视台 · Al Jazeera",
+    "group": "国际广播电视",
+    "url": "https://www.aljazeera.com/",
+    "region": "卡塔尔",
+    "tier": "低",
+    "alias": ""
+  },
+  {
+    "name": "印度教徒报",
+    "group": "国际报刊与数字媒体",
+    "url": "https://www.thehindu.com/",
+    "region": "印度",
+    "tier": "低",
+    "alias": "The Hindu"
+  },
+  {
+    "name": "澳大利亚广播公司 · ABC News Australia",
+    "group": "国际广播电视",
+    "url": "https://www.abc.net.au/news",
+    "region": "澳大利亚",
+    "tier": "低",
+    "alias": ""
+  },
+  {
+    "name": "加拿大广播公司 · CBC",
+    "group": "国际广播电视",
+    "url": "https://www.cbc.ca/news",
+    "region": "加拿大",
+    "tier": "低",
+    "alias": "加拿大广播公司"
+  },
+  {
+    "name": "安莎社 · ANSA",
+    "group": "国际通讯社",
+    "url": "https://www.ansa.it/",
+    "region": "意大利",
+    "tier": "低",
+    "alias": "ANSA"
+  },
+  {
+    "name": "巴西环球集团 · G1",
+    "group": "国际报刊与数字媒体",
+    "url": "https://g1.globo.com/",
+    "region": "巴西",
+    "tier": "低",
+    "alias": "Globo"
+  }
+]

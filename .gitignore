@@ -24,3 +24,14 @@ pyenv/
 data/
 reports/
 投资研究库/
+
+# Local library and personal preferences
+/新闻原文/
+/新闻批注/
+/回收站/
+/配置/
+/缓存/
+/新闻目录.jsonl
+*.htm
+*.html
+!app/index.html

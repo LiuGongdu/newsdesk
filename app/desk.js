@@ -1,456 +1,412 @@
 'use strict'
-const $ = id => document.getElementById(id)
-const esc = v => String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]))
-const paths = {
- paper:'M4 3h13v16q0 2 2 2H5q-2 0-2-2V3z M17 8h4v11a2 2 0 0 1-2 2M7 8h6M7 12h6M7 16h4',
- book:'M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z',
- globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20',
- gear:'M4 7h10m4 0h2M4 17h2m4 0h10M18 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M11 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
- clock:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
- spark:'M10 3q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9M19 2v6m-3-3h6M19 16v5m-2.5-2.5h5',
- refresh:'M20 10A8 8 0 0 0 6 6L3 9m0-6v6h6m-5 5a8 8 0 0 0 14 4l3-3m0 6v-6h-6',
- search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',
- down:'M6 9l6 6 6-6', close:'M6 6l12 12M6 18 18 6', check:'M4 12l5 5L20 6',
- grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
- star:'M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z',
- folder:'M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2z',
- trash:'M3 6h18m-15 0 1 15h10l1-15M9 6V3h6v3M10 10v7m4-7v7',
- out:'M6 18 18 6M6 6h12v12', sort:'M8 20V4l-4 4M16 4v16l4-4',
- tag:'M3 3h9l10 10-9 9L3 12zM8 8h.01'
+const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)]
+const main=$('main'), dialog=$('dialog'), tools=$('#tools'), tip=$('#tip')
+const token=$('meta[name=token]').content,tab=crypto.randomUUID()
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const url=s=>{try{let u=new URL(s);return ['https:','http:'].includes(u.protocol)?esc(u.href):''}catch{return ''}}
+const btn=(a,t,id='',c='')=>`<button type="button" data-a="${a}" data-id="${esc(id)}" class="${c}">${esc(t)}</button>`
+const field=(name,v='',type='text')=>`<input name="${esc(name)}" type="${type}" value="${esc(v)}">`
+const opts=(values,v)=>values.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')
+const select=(k,values,v)=>`<select aria-label="${esc(k)}" name="${esc(k)}">${opts(values,v)}</select>`
+const label=(k,s)=>`<label>${esc(k)}${s}</label>`
+const external=(s,t)=>url(s)?`<a href="${url(s)}" target="_blank" rel="noopener noreferrer">${esc(t)} ↗</a>`:''
+const stamp=s=>(s||'').slice(0,16).replace('T',' ')
+const now=()=>new Date(Date.now()+28800000).toISOString().slice(0,19)+'+08:00'
+const pages=['新闻导航','新闻档案','新闻回顾','回收站','设置']
+let state, page=0, current=null, prefs=JSON.parse(localStorage.prefs||'{"size":19,"line":2,"width":760}'), filters={}, ids=null, sequence=0, limit=60, timer
+const row=id=>state.rows.find(r=>r.id===id)
+function toast(s){clearTimeout(timer);$('#toast').hidden=false;$('#toast').textContent=s;timer=setTimeout(()=>$('#toast').hidden=true,3600)}
+function fail(e){if(dialog.open)$('#err').textContent=e.message;else toast(e.message)}
+async function api(action,args={}){
+ const res=await fetch('/api',{method:'POST',body:JSON.stringify({action,token,tab,...args})})
+ if(!res.headers.get('content-type')?.includes('json'))throw Error('连接已失效，请刷新页面')
+ const data=await res.json()
+ if(!res.ok)throw Error(data.error)
+ return data
 }
-const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[k]+'"/></svg>'
-document.querySelectorAll('i[data-i]').forEach(el=>el.innerHTML=icon(el.dataset.i))
-const token=document.querySelector('meta[name=token]').content,tab=crypto.randomUUID()
-let marketOnly=false
-let collapseStories=true
-let state, page='news', source='', category='', mode='pub', day='', query='', sorted=true
-let busy='',selected=new Set(),shown=[],timer,ttl,worldGroup=''
-// 按 A 股日常研究优先级排列。只用于生成站外链接，不注册为采集源。
-const media=[
- ["全球财经", "路透社", "Reuters", "https://www.reuters.com/", "R", "#c34d19", "全球央行、贸易政策与大宗商品"],
- ["全球财经", "彭博社", "Bloomberg", "https://www.bloomberg.com/", "B", "#18232f", "人民币、跨境资金与全球债市"],
- ["全球财经", "美国财经电视台", "CNBC", "https://www.cnbc.com/", "C", "#26695b", "美股隔夜行情与科技公司财报"],
- ["亚洲市场", "亚洲新闻台", "CNA", "https://www.channelnewsasia.com/", "CNA", "#9e243a", "东盟制造业、转口贸易与区域政策"],
- ["全球财经", "雅虎财经", "Yahoo Finance", "https://finance.yahoo.com/", "Y!", "#613290", "海外公司业绩与行业新闻汇总"],
- ["亚洲市场", "联合早报", "Lianhe Zaobao", "https://www.zaobao.com.sg/", "早", "#a3423d", "中国经济与新加坡视角的区域经贸"],
- ["亚洲市场", "韩联社", "Yonhap News", "https://en.yna.co.kr/", "Y", "#214b85", "韩国存储芯片、电池与出口数据"],
- ["亚洲市场", "日本放送协会", "NHK WORLD-JAPAN", "https://www3.nhk.or.jp/nhkworld/en/news/", "N", "#31395c", "日本央行、日元与汽车供应链"],
- ["政策与深度", "经济学人", "The Economist", "https://www.economist.com/", "E", "#b5342d", "中长期宏观趋势与全球战略"],
- ["科技与能源", "科技财经媒体", "TechCrunch", "https://techcrunch.com/", "TC", "#197744", "人工智能、科技融资与创业公司"],
- ["科技与能源", "石油与能源资讯", "OilPrice.com", "https://oilprice.com/", "OP", "#73482b", "原油供给、天然气与能源运输"],
- ["政策与深度", "美国政治新闻", "POLITICO", "https://www.politico.com/", "P", "#9c3333", "美国立法、关税与出口管制"],
- ["国际新闻", "美联社", "Associated Press", "https://apnews.com/", "AP", "#293a4c", "全球突发事件与重大政策事实核对"],
- ["亚洲市场", "日本共同社", "Kyodo News", "https://english.kyodonews.net/", "K", "#324f83", "日本产业政策与东亚企业动态"],
- ["国际新闻", "卫报", "The Guardian", "https://www.theguardian.com/international", "G", "#174574", "欧洲政治、能源转型与劳资关系"],
- ["国际新闻", "半岛电视台", "Al Jazeera", "https://www.aljazeera.com/", "AJ", "#93631b", "中东局势与红海航运风险"],
- ["政策与深度", "美国政商新闻", "Axios", "https://www.axios.com/", "A", "#205766", "白宫动向、监管与企业并购"],
- ["国际新闻", "英国广播公司", "BBC News", "https://www.bbc.com/news", "BBC", "#a72433", "国际突发与英国经济政策"],
- ["国际新闻", "德国之声", "DW", "https://www.dw.com/en/", "DW", "#185e89", "德国制造业与欧盟对华产业政策"],
- ["科技与能源", "科技新闻", "The Verge", "https://www.theverge.com/", "V", "#504184", "消费电子新品、平台与人工智能"],
- ["科技与能源", "电脑硬件资讯", "Tom’s Hardware", "https://www.tomshardware.com/", "TH", "#973245", "芯片、显卡与数据中心硬件"],
- ["亚洲市场", "澳大利亚广播公司", "ABC News Australia", "https://www.abc.net.au/news", "ABC", "#315765", "铁矿石、锂矿与中澳贸易"],
- ["国际新闻", "法国国际新闻台", "France 24", "https://www.france24.com/en/", "F24", "#0c6992", "欧洲政策与非洲资源国动态"],
- ["国际新闻", "欧洲新闻台", "Euronews", "https://www.euronews.com/", "EN", "#35426d", "欧盟立法、碳关税与对外贸易"]
-].map(([group,cn,en,url,mark,color,focus],i)=>({group,cn,en,url,mark,color,focus,rank:i+1}))
-const mediaGroups=['',...new Set(media.map(m=>m.group))]
-const byGroup=g=>media.filter(m=>!g||m.group===g)
-const styles={gov:['政','#ba5444','#fae9e5'],stats:['统','#3563a9','#e6eefc'],cls:['财','#c24145','#ffe8e9'],yicai:['一','#3263a0','#e5edf8'],cns:['中','#337f83','#deefef']}
-const styleOf=id=>styles[id.split('_')[0]]||styles.cns
-let siteMap=new Map()
-const src=id=>siteMap.get(id)?.name||id
-const brief=id=>siteMap.get(id)?.publisher||id
-const grouped=(items,key)=>{
- const groups=new Map()
- for(const item of items){
-  if(!groups.has(item[key]))groups.set(item[key],[])
-  groups.get(item[key]).push(item)
- }
- return [...groups]
-}
-const orderedSources=()=>grouped(state.sources,'site').sort(([,a],[,b])=>{
- const order=['政府机构','政策与综合','证券与市场','宏观与金融','商业与公司','产业与技术']
- return order.indexOf(a[0].group)-order.indexOf(b[0].group)
-}).flatMap(([,list])=>list.slice().sort((a,b)=>Number(b.main)-Number(a.main)))
-const onId=(k,id)=>!id||id===k||(id==='manual'?state.config.manualIds.includes(k):id==='site:'+siteMap.get(k)?.site)
-const onSrc=(a,id)=>!id||Object.keys(a.seen).some(k=>onId(k,id))
-function toast(text,ms=3600){
- clearTimeout(timer);$('toast').hidden=false;$('toast').textContent=text
- timer=setTimeout(()=>$('toast').hidden=true,ms)
-}
-async function post(action,data={}){
- const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,tab,action,...data})})
- if(r.status===403) throw Error('本地服务已重启，请刷新页面。')
- const j=await r.json();if(!r.ok)throw Error(j.error||'操作失败')
- return j
-}
-function use(data){
- state=data
- siteMap=new Map(data.sources.map(s=>[s.id,s]))
- if(source==='manual'&&!state.config.manualIds.length)source=''
- clearTimeout(ttl)
- if(state.articles.length)ttl=setTimeout(()=>{if(!busy&&!$('dialog').open)run('state');else ttl=setTimeout(()=>use(state),3000)},Math.max(150,Math.min(...state.articles.map(a=>a.expires))-Date.now()+100))
- if(category!=='未分类'&&!allCats().includes(category))category=''
-}
-async function run(action,data={},msg=''){
- if(busy){toast('当前操作尚未完成');return}
- busy=msg||'正在处理';$('pop').hidden=true
- if(state)hero()
- const modal=$('dialog').open
- if(modal){
-  if(action==='ai'||action==='impact'){$('confirm').textContent=busy;$('error').textContent=''}
-  $('dialog').querySelectorAll('button,input').forEach(b=>b.disabled=true)
-  if($('pickCount'))$('pickCount').textContent=busy
- }
- try{
-  const result=await post(action,data)
-  if(action==='fetch'&&data.saveSelection){source='manual';page='news';query='';category='';day='';selected.clear()}
-  if(action==='impact'){if(!selected.size){source='';day='';query='';category=''}marketOnly=true;selected.clear()}
-  if(action==='fetch'&&data.saveSelection)marketOnly=false
-  use(result)
-  if(modal&&action!=='state')$('dialog').close()
-  if(action==='tag'||action==='ai')selected.clear()
-  if(result.message)toast(result.message,5500)
- }catch(e){
-  const text=e.message==='Failed to fetch'?'本地服务未连接，请重新启动新闻日读。':e.message
-  if($('dialog').open&&$('error'))$('error').textContent=text
-  else toast(text,7000)
- }finally{
-  if(action==='ai'&&$('dialog').open&&$('confirm'))$('confirm').textContent='开始分类'
-  if(action==='impact'&&$('dialog').open&&$('confirm'))$('confirm').textContent='开始筛查'
-  busy='';$('dialog').querySelectorAll('button,input').forEach(b=>b.disabled=false)
-  if($('dialog').open&&$('picker'))$('pickQuery').dispatchEvent(new Event('input'))
-  if(state)render()
+function modal(title,html,save,caption='保存'){
+ dialog.innerHTML=`<form><div class="spread"><h2>${esc(title)}</h2>${btn('close','关闭')}</div>${html}<p class="danger" id="err"></p>${save?`<button class="primary">${caption}</button>`:''}</form>`
+ dialog.showModal()
+ dialog.scrollTop=0
+ dialog.querySelector('form').onsubmit=async e=>{
+   e.preventDefault()
+   if(!save)return
+   e.submitter.disabled=true
+   try{await save(Object.fromEntries(new FormData(e.target)),e.target);dialog.close()}catch(err){fail(err)}finally{e.submitter.disabled=false}
  }
 }
-function allCats(){return [...new Set([...state.config.categories,...state.articles.map(a=>a.category).filter(Boolean)])]}
-function rail(){
- if(page==='policy')return
- const side=(id,text,i,count,active,kind='source')=>'<button class="side '+(active?'active':'')+'" data-'+kind+'="'+esc(id)+'">'+i+'<span class="label">'+esc(text)+'</span><span class="n">'+count+'</span></button>'
- if(page==='world'){
-  $('rail').innerHTML='<div class="heading">媒体导航</div>'+mediaGroups.map(v=>side(v,v||'全部媒体',icon(v?'globe':'grid'),byGroup(v).length,v===worldGroup,'group')).join('')
-  return
- }
- if(page==='files'){
-  $('rail').innerHTML='<div class="heading">收藏管理</div>'+side('files','本地收藏',icon('book'),state.files.length,true,'page')+'<button class="side" data-act="folder">'+icon('folder')+'打开收藏目录</button><button class="side" data-act="paths">'+icon('gear')+'目录设置</button>'
-  return
- }
- const totals=new Map()
- for(const a of state.articles){
-  const ids=Object.keys(a.seen)
-  for(const id of new Set([...ids,...ids.map(k=>'site:'+siteMap.get(k)?.site)]))totals.set(id,(totals.get(id)||0)+1)
- }
- let html='<div class="heading">新闻来源<button title="新闻设置" aria-label="来源设置" data-act="settings">'+icon('gear')+'</button></div>'
- html+=side('','全部来源',icon('grid'),state.articles.length,!source)
- for(const [id,label,i] of [['manual','手动选择','check']]){
-  if(id==='manual'&&!state.config.manualIds.length)continue
-  html+=side(id,label,icon(i),state.articles.filter(a=>onSrc(a,id)).length,source===id)
- }
- for(const [name,list] of grouped(orderedSources(),'group')){
-  html+='<div class="group">'+esc(name)+'</div>'
-  for(const [site,items] of grouped(list,'site')){
-   const first=items[0],id='site:'+site
-   const [mark,color,light]=styleOf(site)
-   html+=side(id,first.publisher,'<span class="badge" style="--color:'+color+';--light:'+light+'">'+(styles[site]?mark:esc(first.publisher.replace(/^中国/,'')[0]))+'</span>',totals.get(id)||0,source===id)
-   if(source===id||siteMap.get(source)?.site===site)
-    for(const s of items)html+=side(s.id,s.section,'<span class="indent"></span>',totals.get(s.id)||0,source===s.id)
-  }
- }
- $('rail').innerHTML=html+'<div class="rail-foot">'+icon('clock')+'发布日期限今天和昨天<br>本地收藏长期保留</div>'
+function theme(){document.documentElement.classList.toggle('dark',!!prefs.dark);localStorage.prefs=JSON.stringify(prefs)}
+$('#theme').onclick=()=>{prefs.dark=!prefs.dark;theme()}
+theme()
+async function update(r,patch){
+ const v=await api('update',{id:r.id,rev:r.rev,patch})
+ Object.assign(r,v,{short:v.body.length<80})
+ return r
 }
-function hero(){
- if(page==='policy')return
- let buttons='',title='',count=''
- const btn=(act,ico,label,cls='secondary')=>'<button data-act="'+act+'" class="'+cls+'" '+(busy?'disabled':'')+'>'+icon(ico)+esc(label)+'</button>'
- if(page==='news'){
-  const main=state.sources.find(s=>s.main&&source==='site:'+s.site)
-  title=main?.publisher||({manual:'手动选择','':'全部新闻'}[source]||src(source))
-  count=state.articles.filter(a=>onSrc(a,source)).length+' 条'
-  buttons=btn('ai','spark','AI 分类','secondary ai')+btn('picker','grid','批量抓取','primary')+(source?btn('fetch','refresh',main?'抓取'+main.section:source==='manual'?'抓取已选':'抓取此来源'):'')
- }else if(page==='files'){
-  title='本地收藏';count=state.files.length+' 份'
-  buttons=btn('folder','folder','打开目录')+btn('scan','refresh','重新扫描','primary')
- }else{title=worldGroup||'国际媒体';count=byGroup(worldGroup).length+' 家'}
- $('hero').innerHTML='<div class="hero"><h1>'+esc(title)+'<small>'+count+'</small></h1><div class="spacer"></div>'+(busy?'<span class="muted busy">'+icon('refresh')+' '+esc(busy)+'</span>':'')+buttons+'</div>'
+window.addEventListener('focus',async()=>{
+ if(page!==1||current||dialog.open||document.activeElement?.matches('input,textarea,select'))return
+ const old=state
+ try{const v=await api('scan');if(old===state&&page===1&&!current&&!dialog.open){state=v;await refresh()}}catch(e){fail(e)}
+})
+function go(n){
+ page=n;current=null;ids=null;sequence++;limit=60;filters={}
+ render();scrollTo(0,0)
 }
 function render(){
- $('pop').hidden=true
- document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page))
- if(page==='policy'){policyPage();return}
- rail();hero()
- if(page==='world'){
-  $('tools').innerHTML='<div class="muted">按 A 股研究相关性排序 · 优先关注全球市场、对华政策和亚洲产业链</div>'
-  $('result').innerHTML='<div class="world">'+byGroup(worldGroup).map(({en,cn,url,mark,color,rank,focus})=>
-    '<a class="card media" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+
-    '<span class="mediaTop"><span class="monogram" style="background:'+color+'">'+esc(mark)+'</span>'+
-    '<span class="mediaName"><strong>'+esc(en)+'</strong><small>'+esc(cn)+'</small></span>'+icon('out')+'</span>'+
-    '<span class="mediaFocus"><b>'+String(rank).padStart(2,'0')+'</b>'+esc(focus)+'</span></a>').join('')+'</div>'
-  return
- }
- const news=page==='news'
- $('tools').innerHTML=news?'<div class="toolbar"><button class="chip '+(marketOnly?'active':'')+'" data-act="market" aria-pressed="'+marketOnly+'">市场影响 · '+state.articles.filter(a=>a.market===1).length+'</button><button class="chip scan-market" data-act="impact" '+(busy?'disabled':'')+'>筛查市场影响</button><button class="chip" data-act="duplicates">'+(collapseStories?'展开重复报道':'折叠重复报道')+'</button></div><div class="toolbar">'+['','未分类',...allCats()].map(v=>'<button class="chip '+(category===v?'active':'')+'" data-cat="'+esc(v)+'">'+esc(v||'全部分类')+'</button>').join('')+'</div>':'<p class="small" style="margin-bottom:16px">在浏览器按 Ctrl + S 保存至 '+esc(state.config.folder)+'，返回此页即可查看。'+esc(state.warning)+'</p>'
- const dates=[...new Set(state.articles.flatMap(a=>mode==='capture'?Object.values(a.seen).flat():[a.pub||'未知']))].sort().reverse()
- if(!dates.includes(day))day=''
- $('result').innerHTML='<div class="card"><div class="line"><label class="search">'+icon('search')+'<input id="search" type="search" placeholder="搜索标题" value="'+esc(query)+'"></label><div class="spacer"></div><span id="total" class="muted"></span>'+(news?'<select id="mode" aria-label="日期类型"><option value="capture">采集日</option><option value="pub">发布日期</option></select><select id="day" aria-label="日期"><option value="">全部日期</option>'+dates.map(v=>'<option>'+esc(v)+'</option>').join('')+'</select><button class="mini" data-act="sort">'+icon('sort')+(sorted?'发布优先':'最新采集')+'</button>':'')+'</div><div id="rows"></div></div>'
- $('search').oninput=e=>{query=e.target.value;selected.clear();rows()}
- if(news){
-  $('mode').value=mode;$('day').value=day
-  $('mode').onchange=e=>{mode=e.target.value;day='';reset()}
-  $('day').onchange=e=>{day=e.target.value;reset()}
- }
- rows()
+ tools.hidden=tip.hidden=true
+ $('nav').innerHTML=pages.map((p,i)=>btn('page',p,i,i===page?'on':'')).join('')
+ if(current)return reader()
+ if(page===0)return navigation()
+ if(page===4)return settings()
+ list()
 }
-function rows(){
- const matches=t=>t.toLowerCase().includes(query.trim().toLowerCase())
- const empty='<div class="empty">'+icon('paper')+'暂无匹配内容</div>'
- if(page==='files'){
-  const files=state.files.map((a,i)=>({...a,i})).filter(f=>matches(f.title))
-  $('total').textContent=files.length+' 份'
-  $('rows').innerHTML=files.map(f=>'<div class="row file"><div><button class="title" data-open="'+f.i+'">'+esc(f.title)+'</button><small class="muted">'+esc(f.name)+'</small></div><span class="date">'+f.day+'</span><button class="icon" title="删除收藏" data-delete="'+f.i+'">'+icon('trash')+'</button></div>').join('')||empty
-  return
- }
- shown=state.articles.map((a,i)=>({...a,i})).filter(a=>(!marketOnly||a.market===1)&&onSrc(a,source)&&(!category||category===(a.category||'未分类'))&&matches(a.title)&&(!day||(mode==='pub'?(a.pub||'未知')===day:Object.entries(a.seen).some(([id,days])=>days.includes(day)&&onId(id,source)))))
- if(sorted)shown.sort((a,b)=>(b.pub||'').localeCompare(a.pub||''))
- const stories=new Set(), before=shown.length
- shown=shown.filter(a=>{
-  if(!a.story)return true
-  if(stories.has(a.story))return !collapseStories
-  stories.add(a.story)
-  return true
+let channel=0,navQuery='',subgroup=''
+const sections=['市场强相关','市场低相关','国家和地区']
+function inSection(s){return channel===0?s.tier!=='低':s.tier==='低'}
+function navGroup(s){return channel===2?s.region||'未分区':s.group}
+function matchesSite(s,q){
+ return [s.name,s.url,s.group,s.region,s.alias].join(' ').toLowerCase().includes(q.trim().toLowerCase())
+}
+function navigation(){
+ const names=[...new Set(state.sites.filter(inSection).map(navGroup))]
+ if(channel===2)names.sort((a,b)=>a.localeCompare(b,'zh-CN'))
+ if(!names.includes(subgroup))subgroup=''
+ main.innerHTML=`<div class="spread"><h1>新闻导航</h1>${btn('manage','管理网站')}</div>
+ <div class="muted">在新闻页按 Ctrl + S 保存到「新闻原文」，再到新闻档案查看。　${btn('folder','打开保存目录')}</div>
+ <div id="navBar"><div class="row">${sections.map((s,i)=>btn('channel',s,i,i===channel?'primary':'')).join('')}
+ <input class="grow" type="search" id="findSite" value="${esc(navQuery)}" placeholder="搜索全部网站、域名、国家和地区"></div>
+ <div class="row" id="subgroups">${channel===2?select('regionFilter',['全部国家和地区',...names],subgroup):['',...names].map(n=>btn('subgroup',n||'全部',n,n===subgroup?'activeGroup':'')).join('')}<small id="navCount"></small></div></div>
+ <div id="navBody"></div>`
+ $('#findSite').oninput=e=>{navQuery=e.target.value;showSites()}
+ const region=$('[name=regionFilter]')
+ if(region)region.onchange=()=>{subgroup=region.selectedIndex?region.value:'';showSites()}
+ showSites()
+}
+function showSites(){
+ const q=navQuery.trim()
+ const list=state.sites.filter(s=>url(s.url)&&(q?matchesSite(s,q):inSection(s)&&(!subgroup||navGroup(s)===subgroup)))
+ const regional=channel===2&&!q
+ const group=(name,sites)=>`${name?`<h3>${esc(name)}　<small>${sites.length}</small></h3>`:""}<div class="sites${regional?" regional":""}">${sites.map(s=>`<a class="site" href="${url(s.url)}" target="_blank" rel="noreferrer"><span>↗</span>${regional?`<b>${esc(navGroup(s))}</b>`:""}${esc(s.name)}<small>${esc(channel===2&&!q?s.group:s.region)} · ${esc(new URL(s.url).hostname)}</small></a>`).join('')}</div>`
+ const pinned=state.sites.filter(s=>s.pin&&url(s.url)&&inSection(s))
+ const groups=Object.entries(Object.groupBy(list,s=>q?(s.tier==='低'?sections[1]:sections[0])+' / '+s.group:navGroup(s)))
+ if(channel===2&&!q)groups.sort(([a],[b])=>a.localeCompare(b,'zh-CN'))
+ $('#subgroups').hidden=!!q
+ $('#navCount').textContent=list.length+' 个入口'+(channel===2?' · 仅列市场低相关来源':'')
+ $('#navBody').innerHTML=(q?`<p>跨分类搜索 · ${list.length} 个匹配　${btn('channel','清除搜索',channel)}</p>`:pinned.length&&!subgroup?group('常用',pinned):'')+(regional?group('',groups.flatMap(([,sites])=>sites)):groups.map(([n,s])=>group(n,s)).join(''))+(list.length?'':'<p class="empty">没有匹配的网站</p>')
+}
+function manage(){
+ const line=s=>`<div class="panel"><div class="row">${select('tier',['高','低'],s.tier)}${field('region',s.region)}${field('group',s.group)}${field('name',s.name)}</div><div class="row"><input type="hidden" name="alias" value="${esc(s.alias)}"><input class="grow" type="url" name="url" value="${esc(s.url)}" placeholder="https://"><label><input name="pin" type="checkbox" ${s.pin?'checked':''}>置顶</label>${btn('up','↑')}${btn('down','↓')}${btn('remove','移除')}</div></div>`
+ modal('管理网站',`<div id="navEdit"><small>依次为市场相关性、国家或地区、分类、网站名称。低相关网站同时按地区展示。</small><div class="row"><input type="search" class="grow" id="searchEdit" placeholder="查找要修改的网站">${btn('newsite','＋ 网站')}<button class="primary">保存</button></div></div><div id="sites">${state.sites.map(line).join('')}</div>`,async()=>{
+  const value=all('#sites .panel').map(p=>Object.fromEntries([...p.querySelectorAll('input,select')].map(e=>[e.name,e.type==='checkbox'?e.checked:e.value.trim()])))
+  if(value.some(s=>!s.name||!s.group||!url(s.url)))throw Error('请补全分类、名称和 HTTP(S) 地址')
+  state=await api('sites',{value});render()
  })
- selected=new Set(shown.filter(a=>selected.has(a.url)).map(a=>a.url))
- $('total').textContent=shown.length+' 条'+(before>shown.length?' · 折叠 '+(before-shown.length)+' 条':'')
- const saved=new Set(state.files.map(f=>f.url))
- let html='<div class="row head"><input type="checkbox" id="all" aria-label="全选当前列表"><span id="batch">新闻标题</span><span>来源</span><span>分类</span><span>发布日期</span><span>收藏</span></div>'
- $('rows').innerHTML=!shown.length?empty:html+shown.map(a=>{
-  const ids=Object.keys(a.seen),id=ids.find(k=>onId(k,source))||ids[0],done=saved.has(a.url)
-  return '<div class="row"><input type="checkbox" data-pick="'+a.i+'" aria-label="选择新闻"><a class="title" href="'+esc(a.url)+'" target="_blank" rel="noopener noreferrer">'+esc(a.title)+'</a><span class="source" style="--color:'+styleOf(id)[1]+'" title="'+esc(ids.map(src).join('、'))+'">'+esc(brief(id))+'</span><button class="labelbtn '+(a.category?'done':'')+'" data-label="'+a.i+'"><span>'+esc(a.category||'未分类')+'</span>'+icon('down')+'</button><span class="date" title="'+esc(a.basis||'来源未标明日期')+'">'+esc(a.pub||'未知')+(a.basis.startsWith('推算')?'<small>估</small>':'')+'</span><button class="icon '+(done?'saved':'')+'" data-save="'+a.i+'" title="'+(done?'打开本地收藏':'收藏文字版')+'">'+icon('book')+'</button></div>'
- }).join('')
- batch()
-}
-function batch(){
- if(!$('all'))return
- $('all').checked=shown.length===selected.size;$('all').indeterminate=selected.size>0&&selected.size<shown.length
- document.querySelectorAll('[data-pick]').forEach(b=>{b.checked=selected.has(state.articles[b.dataset.pick].url);b.parentElement.classList.toggle('picked',b.checked)})
- $('batch').innerHTML=selected.size?'已选 '+selected.size+' 条 <button class="labelbtn done" data-label="batch">批量分类 '+icon('down')+'</button>':'新闻标题'
-}
-function reset(){selected.clear();window.scrollTo(0,0);render()}
-function labels(btn){
- const urls=btn.dataset.label==='batch'?[...selected]:[state.articles[btn.dataset.label].url]
- const pop=$('pop'),r=btn.getBoundingClientRect()
- pop.innerHTML=['',...state.config.categories].map(v=>'<button data-value="'+esc(v)+'">'+esc(v||'未分类')+'</button>').join('')
- pop.hidden=false;pop.style.top=Math.max(4,Math.min(r.bottom+4,innerHeight-pop.offsetHeight-6))+'px';pop.style.left=Math.max(4,Math.min(r.left,innerWidth-pop.offsetWidth-6))+'px'
- pop.onclick=e=>{const b=e.target.closest('button');if(b)run('tag',{label:b.dataset.value,urls})}
-}
-function modal(title,html,ok,fn,tabs=''){
- const d=$('dialog')
- d.innerHTML='<div class="dialogtop"><h2>'+esc(title)+'</h2><button class="icon" data-act="close" aria-label="关闭">'+icon('close')+'</button></div>'+tabs+'<div class="inner">'+html+'<div class="fail" id="error"></div></div>'+(ok?'<div class="actions"><button data-act="close">取消</button><button id="confirm" class="primary">'+esc(ok)+'</button></div>':'')
- if(ok)$('confirm').onclick=fn
- if(!d.open)d.showModal()
-}
-function settings(section='categories'){
- const config=state.config
- const tabs='<div class="tabs">'+Object.entries({categories:'新闻分类',api:'AI 接口',folder:'收藏目录'}).map(([k,v])=>'<button data-section="'+k+'" class="'+(section===k?'active':'')+'">'+v+'</button>').join('')+'</div>'
- const field=(title,id,val,type='text')=>'<label class="field">'+title+'<input id="'+id+'" type="'+type+'" autocomplete="off" value="'+esc(val)+'"></label>'
- const check=(id,label,val)=>'<label class="check"><input type="checkbox" id="'+id+'" '+(val?'checked':'')+'>'+esc(label)+'</label>'
- const save=data=>run('settings',{section,...data})
- if(section==='categories'){
-  modal('设置','<div class="small">每行一个分类，供筛选、手动标注和 AI 初分使用。移除选项不会改写已有标注。</div><label class="field">分类清单<textarea rows="10" id="categories">'+esc(config.categories.join('\n'))+'</textarea></label>','保存分类',()=>save({categories:$('categories').value.split('\n')}),tabs)
- }else if(section==='folder'){
-  modal('设置',field('本地收藏目录','folderPath',config.folder)+'<div class="small">使用已存在的文件夹。支持 HTML、HTM、MHTML 和 MHT。切换目录不会移动文件。</div>','保存目录',()=>save({folder:$('folderPath').value}),tabs)
- }else{
-  const ds=config.endpoint===state.preset.endpoint&&config.model===state.preset.model
-  modal('设置','<label class="field">服务商<select id="provider"><option value="deep">DeepSeek</option><option value="custom">自定义 · Chat Completions</option></select></label><div id="dsinfo" class="note">DeepSeek Flash · '+esc(state.preset.model)+'<br>'+esc(state.preset.endpoint)+'</div><div id="custom">'+field('完整请求地址','endpoint',ds?'':config.endpoint)+field('模型名','model',ds?'':config.model)+'</div>'+field('API Key','key','','password')+'<div class="small">点击新闻页的「AI 分类」并确认后才会分类。此接口仅用于普通新闻。政策库通过本机 ModelBridge 独立自动处理。</div>'+check('remember','用当前 Windows 账户记住密钥，下次无需重新输入',state.remembered)+(state.hasKey?check('clear','清除本机及本次输入的密钥',false):''),'保存接口',()=>{
-   const preset=$('provider').value==='deep'
-   save({endpoint:preset?state.preset.endpoint:$('endpoint').value,model:preset?state.preset.model:$('model').value,key:$('key').value,remember:$('remember').checked,clear:$('clear')?.checked||false})
-  },tabs)
-  $('provider').value=ds?'deep':'custom'
-  const change=()=>{const deep=$('provider').value==='deep';$('custom').hidden=deep;$('dsinfo').hidden=!deep;$('key').value='';$('remember').checked=deep===ds&&state.remembered;$('key').placeholder=state.hasKey&&deep===ds?'已配置 · 留空不变':'粘贴 API Key'}
-  $('provider').onchange=change;change()
+ dialog.querySelector('form > button.primary').remove()
+ $('#searchEdit').oninput=e=>{
+  const q=e.target.value.trim().toLowerCase()
+  for(const p of all('#sites .panel'))p.hidden=![...p.querySelectorAll('input')].some(x=>x.value.toLowerCase().includes(q))
+ }
+ $('[data-a=newsite]').onclick=()=>{
+  $('#sites').insertAdjacentHTML('beforeend',line({group:'自定义',tier:channel?'低':'高',region:channel===2?subgroup:''}))
+  $('#sites .panel:last-child [name=name]').focus()
  }
 }
 
-function manualPicker(){
- const chosen=new Set(state.config.manualIds)
- let view='site', groups=[]
- const save=fetchNow=>{
-  const ids=[...chosen]
-  if(fetchNow)run('fetch',{ids,saveSelection:true},'正在抓取 '+ids.length+' 个入口')
-  else run('settings',{section:'manual',ids},'正在保存')
+function settings(){
+ const t=state.tags
+ main.innerHTML=`<h1>设置</h1><div class="panel"><h2>阅读</h2><div class="row">${[['size','字号',15,30,1],['line','行距',1.3,3,.1],['width','阅读宽度',450,1100,10]].map(([k,n,min,max,step])=>label(n,`<input type="range" min="${min}" max="${max}" step="${step}" name="${k}" value="${prefs[k]}"><output>${prefs[k]}</output>`)).join('')}</div>${btn('folder','打开新闻原文目录')}　${btn('manage','管理网站')}</div>
+ <form class="panel" id="config"><h2>预设标签</h2><small>用空格分隔选项。修改仅影响今后可选的内容。</small>${Object.entries(t.choices).map(([k,v])=>label(k,field(k,v))).join('')}
+ <h3>高亮颜色与含义</h3>${t.colors.map(([n,c],i)=>`<div class="row">${field('n'+i,n)}${field('c'+i,c,'color')}</div>`).join('')}<button class="primary">保存设置</button></form>`
+ all('[type=range]').forEach(e=>e.oninput=()=>{e.nextElementSibling.value=prefs[e.name]=+e.value;theme()})
+ $('#config').onsubmit=async e=>{
+  e.preventDefault();const f=Object.fromEntries(new FormData(e.target))
+  const value={choices:Object.fromEntries(Object.keys(t.choices).map(k=>[k,f[k].trim()])),colors:t.colors.map((_,i)=>[f['n'+i],f['c'+i]])}
+  try{state=await api('tags',{value});toast('设置已保存')}catch(err){fail(err)}
  }
- modal('批量抓取',
-  '<div id="picker"><div class="pickbar"><div class="tabs"><button data-view="site" class="active">按网站</button><button data-view="section">按栏目</button></div>'+
-  '<input id="pickQuery" type="search" aria-label="查找网站或栏目" placeholder="查找网站或栏目"><label class="check"><input type="checkbox" id="pickedOnly">只看已选</label></div>'+
-  '<div class="small" id="pickHint"></div><div class="picklist" id="pickList"></div>'+
-  '<div class="pickbar"><strong id="pickCount"></strong><span class="spacer"></span><button id="revertPick">恢复已保存</button><button id="clearPick">清空全部</button></div>'+
-  '<div class="small">组合保存在本机，仅手动抓取。抓取后可点击「AI 分类」。</div></div>',
-  '保存并抓取',()=>save(true))
- $('confirm').insertAdjacentHTML('beforebegin','<button class="secondary" id="savePick">仅保存选择</button>')
- $('savePick').onclick=()=>save(false)
- function refresh(){
-  $('pickCount').textContent='已选 '+new Set(state.sources.filter(s=>chosen.has(s.id)).map(s=>s.site)).size+' 个网站 · '+chosen.size+' 个入口'
-  $('confirm').disabled=!chosen.size
-  $('pickList').querySelectorAll('[data-row]').forEach(el=>{
-   const items=groups[el.dataset.row][1], n=items.filter(s=>chosen.has(s.id)).length
-   el.checked=n===items.length
-   el.indeterminate=n>0&&n<items.length
-  })
-  $('pickList').querySelectorAll('[data-entry]').forEach(el=>el.checked=chosen.has(el.dataset.entry))
+}
+const choices=k=>state.tags.choices[k].split(/\s+/).filter(Boolean)
+const tags=r=>[...Object.values(r.tags).flat(),r.custom,...r.effects.map(x=>[x.name,x.direction,x.level].join(' '))].filter(Boolean).map(t=>`<span class="tag">${esc(t)}</span>`).join('')
+const last=r=>r.notes.map(n=>n.updated||n.created).sort().at(-1)||''
+function dates(period){
+ const end=new Date(state.today), start=new Date(end)
+ if(period.includes('周')){
+  start.setUTCDate(start.getUTCDate()-(start.getUTCDay()+6)%7-(period==='上周'?7:0))
+  end.setTime(+start+6*86400000)
+ }else if(period.includes('月')){
+  start.setUTCDate(1)
+  if(period==='上月')start.setUTCMonth(start.getUTCMonth()-1)
+  end.setTime(+start);end.setUTCMonth(start.getUTCMonth()+1,0)
+ }else return ['','']
+ return [start,end].map(d=>d.toISOString().slice(0,10))
+}
+function list(){
+ const review=page===2,bin=page===3, f=filters
+ if(!f.period){f.period=review?'本周':'全部日期';[f.start,f.end]=dates(f.period)}
+ const chooser=(k,v)=>select(k,[k,...v],f[k])
+ main.innerHTML=`<div class="spread"><h1>${pages[page]}</h1>${bin?btn('empty','清空回收站','','danger'):btn('scan','扫描本地目录')}</div>
+ ${bin?'<p>这里的新闻不会自动清理。永久删除后无法恢复。</p>':`<div class="panel" id="filters"><div class="row"><input class="grow" type="search" name="q" value="${esc(f.q)}" placeholder="搜索正文、标题、标签或批注">${select('order',['收藏时间','发布时间','预期影响力','最近批注'],f.order)}${btn('reverse',f.asc?'升序 ↑':'降序 ↓')}${btn('reset','重置')}</div>
+ <div class="row">${select('basis',['按收藏日','按发布日'],f.basis)}${select('period',['全部日期','本周','上周','本月','上月','自定义'],f.period)}${field('start',f.start,'date')} 至 ${field('end',f.end,'date')}${review?select('group',['按产业','按新闻性质','按媒体','按影响力','时间线'],f.group):''}</div>
+ <div class="row">${chooser('媒体',[...new Set(state.rows.filter(r=>!r.deleted).map(r=>r.source).filter(Boolean))])}${['影响产业','新闻性质','预期影响力','影响方向'].map(k=>chooser(k,choices(k))).join('')}${chooser('状态',['已读','未读','重点关注','有批注'])}</div></div>`}
+ <div id="summary" class="muted"></div><div id="results"></div>`
+ if(!bin){
+  const change=e=>{
+   const {name,value}=e.target;f[name]=value;limit=60
+   if(name==='group'&&value==='时间线'){f.asc=true;list();return}
+   if(name==='period'){[f.start,f.end]=dates(value);list();return}
+   if(['start','end'].includes(name)){f.period='自定义';$('[name=period]').value=f.period}
+   refresh().catch(fail)
+  }
+  $('#filters').onchange=change;$('[name=q]').oninput=change
  }
- function draw(){
-  const key=$('pickQuery').value.trim().toLowerCase(),site=view==='site'
-  const visible=orderedSources().filter(s=>(!$('pickedOnly').checked||chosen.has(s.id))&&
-   s.name.toLowerCase().includes(key))
-  groups=grouped(visible,site?'publisher':'section')
-  if(!site)groups.sort(([a,x],[b,y])=>Number(b.toLowerCase().includes(key))-Number(a.toLowerCase().includes(key))||y.length-x.length||a.localeCompare(b,'zh'))
-  $('pickHint').textContent=(site?'勾选网站名可全选本行。只读首页或主列表，选每行首项即可。':'按原站同名栏目分组。勾选栏目名可全选本行，也可单选右侧网站。')+(key||$('pickedOnly').checked?' 行全选仅作用于当前可见项。':'')
-  $('pickList').innerHTML=groups.map(([name,items],i)=>
-   '<div class="pickrow"><label class="rowcheck"><input type="checkbox" data-row="'+i+'">'+esc(name)+'</label><div class="pickoptions">'+
-   items.map(s=>'<label class="option" title="'+esc(s.name)+'"><input type="checkbox" data-entry="'+esc(s.id)+'">'+esc(site?s.section:s.publisher)+'</label>').join('')+'</div></div>'
-  ).join('')||'<div class="empty">没有匹配的入口</div>'
-  refresh()
- }
- $('picker').querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
-  view=b.dataset.view
-  $('picker').querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x===b))
-  draw();$('pickList').scrollTop=0
+ refresh().catch(fail)
+}
+async function refresh(){
+ const seq=++sequence,f=filters,bin=page===3
+ const hit=f.q?new Set((await api('search',{q:f.q})).ids):null
+ if(seq!==sequence||!$('#results'))return
+ const key=r=>f.basis==='按发布日'?r.published:r.saved.slice(0,10)
+ const data=state.rows.filter(r=>{
+  if(bin)return r.deleted
+  if(r.deleted||hit&&!hit.has(r.id))return false
+  const date=key(r)
+  if((f.start||f.end)&&!date||f.start&&date<f.start||f.end&&date>f.end)return false
+  if(f.媒体&&f.媒体!=='媒体'&&f.媒体!==r.source)return false
+  for(const k of ['影响产业','新闻性质','预期影响力','影响方向']){
+   if(f[k]&&f[k]!==k&&![r.tags[k]].flat().includes(f[k])&&!(k==='影响方向'&&r.effects.some(x=>x.direction===f[k])))return false
+  }
+  return ({已读:r.read,未读:!r.read,重点关注:r.star||r.tags.关注程度==='重点关注',有批注:r.notes.length>0})[f.状态]??true
  })
- $('pickQuery').oninput=$('pickedOnly').onchange=()=>{draw();$('pickList').scrollTop=0}
- $('clearPick').onclick=()=>{chosen.clear();draw()}
- $('revertPick').onclick=()=>{chosen.clear();state.config.manualIds.forEach(k=>chosen.add(k));draw()}
- $('pickList').onchange=e=>{
-  const el=e.target
-  const ids=el.dataset.entry?[el.dataset.entry]:groups[el.dataset.row][1].map(s=>s.id)
-  ids.forEach(id=>el.checked?chosen.add(id):chosen.delete(id))
-  if($('pickedOnly').checked)draw()
-  else refresh()
+ const sort=r=>bin?r.deleted:f.group==='时间线'?key(r):f.order==='发布时间'?r.published:f.order==='预期影响力'?r.tags.预期影响力||'':f.order==='最近批注'?last(r):r.saved
+ data.sort((a,b)=>sort(a).localeCompare(sort(b))*(f.asc?1:-1))
+ const stats=fn=>Object.entries(Object.groupBy(data.flatMap(fn).filter(Boolean),x=>x)).map(([k,v])=>esc(k)+' '+v.length).join(' · ')||'暂无'
+ $('#summary').innerHTML=`共 ${data.length} 篇　${page===2?`<details><summary>来源、产业与标签分布</summary>来源　${stats(r=>r.source)}<br>产业　${stats(r=>r.tags.影响产业||[])}<br>标签　${stats(r=>[...Object.values(r.tags).flat(),r.custom])}</details>`:''}`
+ const grouped=new Map()
+ for(const r of data.slice(0,limit)){
+  const g=page!==2?'':f.group==='时间线'?key(r):f.group==='按媒体'?r.source:f.group==='按新闻性质'?r.tags.新闻性质:f.group==='按影响力'?r.tags.预期影响力:r.tags.影响产业
+  for(const name of [g].flat().length?[g].flat():['未分类']){
+   const k=page===2?name||'未分类':''
+   if(!grouped.has(k))grouped.set(k,[])
+   grouped.get(k).push(r)
+  }
  }
- draw()
+ $('#results').innerHTML=data.length?[...grouped].map(([n,v])=>(n?'<h3>'+esc(n)+'</h3>':'')+v.map(card).join('')).join('')+(data.length>limit?btn('more','显示更多'):''):`<div class="panel empty">${bin?'回收站为空':'没有符合条件的新闻。<br>把网页保存为 HTML 到 <code>新闻原文</code>，再扫描本地目录。'}</div>`
 }
-const actions={
- duplicates:()=>{collapseStories=!collapseStories;reset()},
- market:()=>{marketOnly=!marketOnly;reset()},
- impact:()=>{
-  if(!state.aiReady){settings('api');return}
-  const picked=selected.size>0
-  const pool=picked?shown.filter(a=>selected.has(a.url)):state.articles
-  if(!pool.length){toast('暂无可筛查的新闻');return}
-  const fresh=pool.filter(a=>a.market==null)
-  const options=[['new','仅未筛查',fresh],['all','含已筛查，重新处理',pool]]
-  modal('筛查市场影响','<p>'+(picked?'已勾选':'全部已抓取新闻（忽略当前筛选）')+' · '+pool.length+' 条</p><label class="field">处理范围<select id="marketScope">'+options.map(([k,name,list])=>'<option value="'+k+'" '+(!list.length?'disabled':'')+' '+(k===(picked||!fresh.length?'all':'new')?'selected':'')+'>'+name+' · '+list.length+' 条</option>').join('')+'</select></label>'+
-   '<p class="note">以 A 股及相关市场为主。标题须明确事件、影响对象和直接渠道，例如降准、重大供给中断、业绩大幅变化或正式回购方案。</p><p class="small">排除传闻、预测、泛泛表态和单纯行情涨跌。仅向 '+esc(state.config.model)+' 发送标题和规则，每批最多 25 个不同标题。保留主题分类。筛查后开启市场影响筛选，可与其他条件叠加。</p>',
-   '开始筛查',()=>{
-    const urls=($('marketScope').value==='new'?fresh:pool).map(a=>a.url)
-    
-    run('impact',{urls,confirmed:true},'正在筛查 '+urls.length+' 条')
-   })
- },
- picker:manualPicker,
- close:()=>$('dialog').close(),settings:()=>settings(),paths:()=>settings('folder'),ai:()=>{
-  if(!state.aiReady){settings('api');return}
-  const scope=selected.size?'已勾选的新闻':'当前筛选结果'
-  const urls=shown.filter(a=>!a.category&&(!selected.size||selected.has(a.url))).map(a=>a.url)
-  if(!urls.length){toast(scope+'中没有未分类新闻');return}
-  modal('AI 分类','<p>'+scope+'中有 <strong>'+urls.length+' 条</strong>未分类新闻。保留已有分类。本机复用同标题分类，相似标题每组只发一条。分类后折叠重复报道，可展开查看原文链接。</p><p class="small">仅向 '+esc(state.config.model)+' 发送待分类标题和候选分类，每批最多 25 条。</p>',
-   '开始分类',()=>run('ai',{urls,confirmed:true},'正在分类 '+urls.length+' 条'))
- },
- folder:()=>run('folder'),scan:()=>run('state'),
- fetch:()=>{
-  const main=state.sources.find(s=>s.main&&source==='site:'+s.site)
-  const ids=source==='manual'?state.config.manualIds:source?[main?.id||source]:[]
-  run('fetch',{ids},'正在抓取')
- },
- sort:()=>{sorted=!sorted;render()},
- log:()=>modal('采集记录','<p class="small">按北京时间保留今天和昨天发布的新闻。保留条数含已见过的链接。</p><p class="note">上次抓取 · '+esc(state.sync||"本次尚未更新")+'</p>'+state.checks.map(([day,id,note])=>'<div class="log"><strong>'+esc(src(id))+' &nbsp; '+day+'</strong>'+esc(note)+'</div>').join(''))
+function card(r){
+ const b=(a,t,c)=>btn(a,t,r.id,c)
+ return `<section class="card"><div class="spread"><small>${esc(r.source||'来源待补')}　发布 ${esc(r.published||'未知')}　收藏 ${stamp(r.saved)} ${r.deleted?'　删除 '+stamp(r.deleted):''}</small>
+ <div class="row">${r.deleted?b('restore','恢复')+b('purge','永久删除','danger'):b('star',r.star?'★ 重点':'☆','gold')+b('read',r.read?'已读':'未读')+b('tags','分类')+`<span data-tip="${r.id}">${b('notes','批注 '+r.notes.length)}</span>`+b('trash','删除')}</div></div>
+ ${r.deleted?esc(r.title):b('view',r.title,'title '+(r.read?'seen':''))}<div>${tags(r)}${r.short?' <small>正文较短，请核实</small>':''}${r.missing?' · 文件缺失':''}${r.changed?' · 文件有变化':''}${r.draft?' · 有草稿':''}${state.rows.some(a=>a.id!==r.id&&a.hash===r.hash&&!a.deleted)?' · 内容重复':''}</div>
+ ${page===2?r.notes.map(n=>`<blockquote>${stamp(n.created)}　${esc(n.quote||'全文')}<div>${esc(n.text)}</div></blockquote>`).join(''):''}</section>`
 }
-document.addEventListener('click',e=>{
- const btn=e.target.closest('button')
- if(!e.target.closest('#pop'))$('pop').hidden=true
- if(!btn||!state)return
- const d=btn.dataset
- if(d.page){page=d.page;query='';reset();if(page==='files'&&!busy)run('state')}
- if(d.source!==undefined){marketOnly=false;source=d.source;day='';query='';category='';reset()}
- if(d.cat!==undefined){category=d.cat;reset()}
- if(d.group!==undefined){worldGroup=d.group;window.scrollTo(0,0);render()}
- if(d.label)labels(btn)
- if(d.section)settings(d.section)
- if(d.act)actions[d.act]()
- if(d.save){
-  const url=state.articles[d.save].url,existing=state.files.find(f=>f.url===url)
-  if(existing)run('open',{name:existing.name})
-  else run('save',{url},'正在收藏')
+async function patch(r,data){
+ await update(r,data)
+ if(current?.id===r.id)current=r
+ const y=scrollY,side=$('aside')?.scrollTop
+ render();scrollTo(0,y)
+ if(side&&$('aside'))$('aside').scrollTop=side
+}
+const noteLine=n=>`<small>${stamp(n.created)} ${n.updated?' · 修改 '+stamp(n.updated):''}</small>${n.quote?`<blockquote>${esc(n.quote)}</blockquote>`:''}<div class="pre">${esc(n.text)}</div>`
+function editTags(r){
+ const effect=e=>`<div class="row"><input placeholder="企业或行业" class="grow" value="${esc(e.name)}">${select('direction',['',...choices('影响方向')],e.direction)}${select('level',['',...choices('预期影响力')],e.level)}${btn('remove','×')}</div>`
+ const industry=r.tags.影响产业||[]
+ modal('分类与影响',Object.keys(state.tags.choices).map(k=>k==='影响产业'?`<details><summary>影响产业 · 多选　${esc(industry.join('、'))}</summary>${[...new Set([...industry,...choices(k)])].map(s=>`<label style="display:inline-block;margin-right:12px"><input name="industry" type="checkbox" value="${esc(s)}" ${industry.includes(s)?'checked':''}>${esc(s)}</label>`).join('')}</details>`:label(k,select(k,[...new Set(['',...choices(k),r.tags[k]||''])],r.tags[k]))).join('')+label('自定义标签',field('custom',r.custom))+'<h3>影响对象 · 方向 · 程度</h3><div id="effects">'+r.effects.map(effect).join('')+'</div>'+btn('effect','＋ 添加对象')+' ',async f=>{
+  const tags=Object.fromEntries(Object.keys(state.tags.choices).map(k=>[k,f[k]||'']))
+  tags.影响产业=all('[name=industry]:checked').map(x=>x.value)
+  const effects=all('#effects .row').map(p=>({name:p.children[0].value,direction:p.children[1].value,level:p.children[2].value})).filter(e=>e.name)
+  await patch(r,{tags,effects,custom:f.custom,star:tags.关注程度==='重点关注'})
+ })
+ $('[data-a=effect]').onclick=()=>$('#effects').insertAdjacentHTML('beforeend',effect({}))
+}
+function metadata(r){
+ modal('修正新闻资料',label('标题',field('title',r.title))+label('来源',field('source',r.source))+label('发布日期',field('published',r.published,'date'))+label('原文网址',field('url',r.url,'url'))+label('阅读正文（不会改动网页文件）',`<textarea rows="12" name="body">${esc(r.body)}</textarea>`),async f=>{
+  if(!f.title.trim())throw Error('请填写标题')
+  await patch(r,Object.fromEntries(Object.entries(f).filter(([k,v])=>v!==r[k])))
+ })
+}
+function locate(r,n){
+ if(!n.quote)return -1
+ const t=r.body,q=n.quote
+ if(t.slice(n.start,n.start+q.length)===q)return n.start
+ let i=t.indexOf(q)
+ if(i<0||t.indexOf(q,i+1)<0)return i
+ const ctx=n.before+q+n.after,j=t.indexOf(ctx)
+ return j>=0&&j===t.lastIndexOf(ctx)?j+n.before.length:-1
+}
+function annotated(r){
+ const spans=r.notes.filter(n=>n.quote).map(n=>({n,i:locate(r,n)})).filter(x=>x.i>=0).sort((a,b)=>a.i-b.i)
+ let text='',pos=0
+ for(const {n,i} of spans){
+  if(i<pos)continue
+  text+=esc(r.body.slice(pos,i))+`<mark data-mark="${n.id}" style="background:${color(n.color)}">${esc(n.quote)}</mark>`
+  pos=i+n.quote.length
  }
- if(d.open)run('open',{name:state.files[d.open].name})
- if(d.delete){
-  const name=state.files[d.delete].name
-  modal('删除收藏','将网页「'+esc(name)+'」移入回收站？同名资源目录将保留。','移入回收站',()=>run('delete',{name}))
+ return text+esc(r.body.slice(pos))
+}
+const color=i=>state.tags.colors[i]?.[1]||'#ffe38d'
+function notes(r){
+ return (r.draft?btn('draft','继续未保存的批注',r.id):'')+r.notes.map(n=>`<div class="note" data-note="${n.id}">${noteLine(n)}${n.quote&&r.body!==undefined&&locate(r,n)<0?'<small class="danger">无法定位，请重新选择原文并关联</small>':''}<div class="row">${btn('editNote','编辑',n.id)}${btn('delNote','删除',n.id)}</div></div>`).join('')
+}
+let folded=false
+function reader(){
+ const r=current,links=state.rows.filter(a=>!a.deleted&&(r.links.includes(a.id)||a.links.includes(r.id))).sort((a,b)=>(a.published||a.saved).localeCompare(b.published||b.saved))
+ main.innerHTML=`<div class="spread"><div class="row">${btn('back','‹ 返回')}${btn('meta','修正资料')}${btn('open','本地原网页')}${external(r.url,'在线原文')}</div><div class="row">${btn('tags','标签与影响',r.id)}${btn('links','关联报道')}${btn('fold',folded?'展开批注':'收起批注')}</div></div>
+ <div class="reader"><article class="panel"><h1>${esc(r.title)}</h1><p class="muted">${esc(r.source)}　${esc(r.published)}　收藏于 ${stamp(r.saved)}</p>${tags(r)}
+ ${r.short||r.missing||r.changed?'<p class="gold">请核对原文件，正文可能不完整或已有变动。</p>':''}
+ <div id="body" style="font-size:${prefs.size}px;line-height:${prefs.line};max-width:${prefs.width}px">${annotated(r)}</div>
+ ${links.length?'<h3>关联报道 · 时间线</h3>'+links.map(x=>`<div>${btn('view',(x.published||x.saved.slice(0,10))+'　'+x.title,x.id)}</div>`).join(''):''}</article>
+ <aside ${folded?'hidden':''}><div class="panel"><div class="spread"><h2>批注 · ${r.notes.length}</h2>${btn('addNote','＋ 全文批注',r.id,'primary')}</div><p class="muted">选中正文可高亮、批注或复制。</p>${notes(r)}</div></aside></div>`
+}
+let selection=null,editing=null
+function float(el,x,y){
+ el.hidden=false
+ el.style.left=Math.max(4,Math.min(innerWidth-el.offsetWidth-8,x))+'px'
+ el.style.top=Math.max(4,Math.min(innerHeight-el.offsetHeight-8,y+10))+'px'
+}
+document.addEventListener('mouseup',e=>{
+ if(tools.contains(e.target)||dialog.open)return
+ tools.hidden=true
+ const sel=getSelection(),root=$('#body')
+ if(!root||sel.isCollapsed||!root.contains(sel.anchorNode)||!root.contains(sel.focusNode))return
+ const range=sel.getRangeAt(0),prefix=document.createRange()
+ prefix.selectNodeContents(root);prefix.setEnd(range.startContainer,range.startOffset)
+ const start=prefix.toString().length,quote=range.toString(),end=start+quote.length
+ if(!quote.trim())return
+ selection={quote,start,before:current.body.slice(Math.max(0,start-30),start),after:current.body.slice(end,end+30)}
+ const missing=current.notes.filter(n=>n.quote&&locate(current,n)<0)
+ tools.innerHTML=state.tags.colors.map(([n,c],i)=>`<button class="swatch" style="background:${c}" title="高亮 · ${esc(n)}" data-a="highlight" data-id="${i}"></button>`).join('')+btn('annotate','批注')+btn('copy','复制')+missing.map(n=>btn('reanchor','重新关联 '+n.quote.slice(0,18),n.id)).join('')
+ float(tools,e.clientX,e.clientY)
+})
+function checkSpan(r,n){
+ if(!n.quote)return
+ for(const old of r.notes){
+  if(!old.quote||old.id===n.id)continue
+  const i=locate(r,old),j=locate(r,n)
+  if(i>=0&&j>=0&&j<i+old.quote.length&&i<j+n.quote.length)throw Error('选段与已有高亮重叠，请编辑原批注或另选文字')
  }
-})
-document.addEventListener('change',e=>{
- const el=e.target
- if(el.id==='all'){selected=new Set(el.checked?shown.map(a=>a.url):[]);batch()}
- if(el.dataset.pick){const url=state.articles[el.dataset.pick].url;el.checked?selected.add(url):selected.delete(url);batch()}
-})
-document.addEventListener('keydown',e=>{if(e.key==='Escape')$('pop').hidden=true})
-document.addEventListener('scroll',e=>{if(e.target!==$('pop'))$('pop').hidden=true},true)
-window.addEventListener('focus',()=>{if(state&&page==='files'&&!busy&&!$('dialog').open)run('state')})
+}
+function showNotes(r){
+ editing=r
+ modal('新闻批注',btn('addNote','＋ 全文批注',r.id,'primary')+notes(r))
+}
+let queue=Promise.resolve()
+function enqueue(fn){queue=queue.catch(()=>{}).then(fn);return queue}
+function editor(r,n={}){
+ if(r.draft&&r.draft.id===n.id)n=r.draft
+ if(r.draft&&r.draft.id!==n.id){if(!confirm('已有草稿，是否先继续该草稿？'))return;n=r.draft}
+ n={id:crypto.randomUUID(),color:0,...n}
+ checkSpan(r,n)
+ const existing=r.notes.some(x=>x.id===n.id)
+ modal(n.quote?'划线批注':'全文批注',(n.quote?`<blockquote>${esc(n.quote)}</blockquote>${select('color',state.tags.colors.map(x=>x[0]),state.tags.colors[n.color][0])}`:'')+`<textarea name="text" style="width:100%" rows="7" placeholder="写下你的判断…">${esc(n.text)}</textarea><div class="spread"><small id="draftStatus">输入后自动保留草稿</small>${btn('discard','丢弃草稿')}</div>`,async f=>{
+  const value=edited()
+  if(!value.quote&&!value.text.trim())throw Error('请输入批注')
+  if(existing)value.updated=now();else value.created=now()
+  await enqueue(()=>patch(r,{notes:existing?r.notes.map(x=>x.id===n.id?value:x):[...r.notes,value],draft:null}))
+ })
+ const form=dialog.querySelector('form')
+ function edited(){return {...n,text:form.elements.text.value,color:n.quote?form.elements.color.selectedIndex:0}}
+ let count=0
+ form.oninput=()=>{
+  count++
+  const status=$('#draftStatus'),draft=edited(),j=count
+  status.textContent='保存中…'
+  enqueue(async()=>{if(j===count){await update(r,{draft});status.textContent='草稿已保存'}}).catch(fail)
+ }
+ $('[data-a=discard]').onclick=async()=>{try{await enqueue(()=>patch(r,{draft:null}));dialog.close()}catch(e){fail(e)}}
+ form.elements.text.focus()
+}
+function focusNote(id,fromMark){
+ if(folded){folded=false;reader()}
+ all('.focus').forEach(x=>x.classList.remove('focus'))
+ for(const sel of ['mark[data-mark]','.note[data-note]']){
+  const el=all(sel).find(x=>(x.dataset.mark||x.dataset.note)===id)
+  if(el){el.classList.add('focus');if((el.tagName!=='MARK')===fromMark)el.scrollIntoView({block:'center'})}
+ }
+}
+document.onmouseover=e=>{
+ const el=e.target.closest('[data-tip],mark')
+ if(!el||dialog.open){tip.hidden=true;return}
+ const notes=el.dataset.tip?row(el.dataset.tip).notes:current.notes.filter(n=>n.id===el.dataset.mark)
+ tip.textContent=notes.map(n=>stamp(n.created)+'　'+(n.text||n.quote)).join('\n\n')||'添加批注'
+ float(tip,e.clientX,e.clientY)
+}
+window.addEventListener('scroll',()=>tools.hidden=tip.hidden=true,true)
+async function act(e){
+ const b=e.target.closest('[data-a]')
+ if(!b){
+  const m=e.target.closest('mark'),n=e.target.closest('.note')
+  if(current&&!dialog.open&&getSelection().isCollapsed){
+   if(m){focusNote(m.dataset.mark,true);editor(current,current.notes.find(x=>x.id===m.dataset.mark))}
+   else if(n)focusNote(n.dataset.note,false)
+  }
+  return
+ }
+ const {a,id}=b.dataset,r=row(id)||current
+ tip.hidden=tools.hidden=true
+ if(a==='close'){await queue.catch(()=>{});dialog.close();render();return}
+ if(a==='folder')return api('folder')
+ if(a==='channel'){channel=+id;subgroup=navQuery='';navigation();return}
+ if(a==='subgroup'){subgroup=id;navigation();return}
+ if(a==='manage')return manage()
+ if(a==='up'||a==='down'){
+  const p=b.closest('.panel')
+  if(a==='up')p.previousElementSibling?.before(p)
+  else p.nextElementSibling?.after(p)
+  return
+ }
+ if(a==='remove'){b.closest('#sites .panel,#effects .row').remove();return}
+ if(a==='page'||a==='scan'){
+  const n=a==='scan'?page:+id
+  state=await api(n===1||n===2?'scan':'list')
+  if(a==='scan'){render();toast('扫描完成')}else go(n)
+  return
+ }
+ if(a==='reverse'){filters.asc=!filters.asc;list();return}
+ if(a==='reset')return go(page)
+ if(a==='more'){limit+=60;return refresh()}
+ if(a==='star'){const star=!r.star;return patch(r,{star,tags:{...r.tags,关注程度:star?'重点关注':''}})}
+ if(a==='read')return patch(r,{read:!r.read})
+ if(a==='tags')return editTags(r)
+ if(a==='notes')return showNotes(r)
+ if(a==='view'){
+  Object.assign(r,await api('get',{id}))
+  if(!r.read)await update(r,{read:true})
+  current=r;render();scrollTo(0,0);return
+ }
+ if(a==='back'){current=null;render();return}
+ if(a==='fold'){folded=!folded;$('aside').hidden=folded;b.textContent=folded?'展开批注':'收起批注';return}
+ if(a==='meta')return metadata(r)
+ if(a==='open'){if(confirm('将用系统浏览器打开原网页，可能运行网页脚本或请求外部资源。继续？'))await api('open',{id:r.id});return}
+ if(a==='links'){
+  const others=state.rows.filter(x=>!x.deleted&&x!==r)
+  return modal('关联报道',others.map(x=>`<label><input type="checkbox" name="links" value="${x.id}" ${r.links.includes(x.id)?'checked':''}> ${esc(x.title)}${x.links.includes(r.id)?' · 对方已关联':''}</label>`).join('')||'尚无其他新闻',(_,f)=>patch(r,{links:[...new FormData(f).getAll('links'),...r.links.filter(x=>row(x)?.deleted)]}))
+ }
+ if(a==='copy')return navigator.clipboard.writeText(selection.quote)
+ if(a==='highlight'||a==='annotate'){
+  const n={...selection,color:+id||0,id:crypto.randomUUID(),text:'',created:now()}
+  checkSpan(r,n)
+  if(a==='annotate')return editor(r,n)
+  return patch(r,{notes:[...r.notes,n]})
+ }
+ if(a==='reanchor'){
+  const n={...r.notes.find(x=>x.id===id),...selection,updated:now()}
+  checkSpan(r,n)
+  return patch(r,{notes:r.notes.map(x=>x.id===id?n:x)})
+ }
+ if(['editNote','delNote','draft','addNote'].includes(a)){
+  const target=dialog.open?editing:r
+  if(a==='delNote'&&!confirm('删除这条批注及其高亮？'))return
+  dialog.close()
+  if(a==='delNote')return patch(target,{notes:target.notes.filter(n=>n.id!==id),draft:target.draft?.id===id?null:target.draft})
+  return editor(target,a==='draft'?target.draft:target.notes.find(n=>n.id===id))
+ }
+ if(['trash','restore','purge','empty'].includes(a)){
+  const keys=state.rows.filter(x=>x.deleted).map(x=>x.id)
+  if(a==='empty'&&!keys.length)return
+  if((a==='empty'||a==='purge')&&!confirm('永久删除'+(a==='empty'?keys.length+' 篇新闻':'《'+r.title+'》')+'及其所有批注和资源？此操作无法撤销。'))return
+  state=await api(a,{id,rev:r?.rev,ids:keys});render()
+  toast(a==='trash'?'已移入回收站':a==='restore'?'已恢复':'已永久删除')
+ }
+}
+document.addEventListener('click',e=>act(e).catch(fail))
 window.addEventListener('pagehide',()=>navigator.sendBeacon('/api',JSON.stringify({token,tab,action:'bye'})))
-window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
-async function init(){
- try{
-  const initial=await post('state')
-  if(!initial.config.manualIds)throw Error('请关闭所有新闻日读页面，等待 6 秒，再启动新版。')
-  use(initial);render()
-
- }catch(e){$('result').textContent='加载失败，请重新启动新闻日读。'+e.message}
-}
-
-let pf={offset:0}, policySequence=0
-function policyLink(url,label){
- return /^https:\/\/[\w.-]+\.gov\.cn\//.test(url)?'<a class="policyLink" target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+esc(label)+icon('out')+'</a>':''
-}
-async function policyPage(){
- const request=++policySequence
- if(!$('policyRows')){
-  $('hero').innerHTML='<div class="hero"><h1>政策库</h1></div>'
-  $('rail').innerHTML='';$('tools').innerHTML='';$('result').innerHTML='<p class="muted">正在读取政策库…</p>'
- }
- try{
-  const d=await post('policies',pf)
-  if(page!=='policy'||request!==policySequence)return
-  const choose=(key,value)=>{pf[key]=value;pf.offset=0;policyPage()}
-  const facets=(key,title)=>'<div class="heading">'+title+'</div>'+[{label:'',n:d.facets[key].reduce((a,b)=>a+b.n,0)},...d.facets[key]].map(x=>
-   '<button class="side '+((pf[key]||'')===x.label?'active':'')+'" data-pf="'+key+'" data-value="'+esc(x.label)+'"><span class="label">'+esc(x.label||'全部'+title)+'</span><span class="n">'+x.n+'</span></button>').join('')
-  $('rail').innerHTML=facets('channel','文件来源')+facets('category','政策分类')+'<div class="rail-foot">中国政府网 · 政策文件库<br>独立存档，长期保留</div>'
-  $('rail').querySelectorAll('[data-pf]').forEach(b=>b.onclick=()=>choose(b.dataset.pf,b.dataset.value))
-  const status=d.run?(d.run.finished?'上次同步 '+d.run.finished.slice(0,16).replace('T',' '):'同步中 · '+d.run.started.slice(0,16).replace('T',' ')):'等待首次同步'
-  $('hero').innerHTML='<div class="hero"><h1>政策库<small>'+d.total+' 份</small></h1><div class="spacer"></div><button id="policyStatus" class="secondary">'+icon('clock')+'同步记录</button><button id="policyRefresh" class="primary">'+icon('refresh')+'刷新列表</button></div>'
-  $('policyRefresh').onclick=policyPage
-  $('policyStatus').onclick=()=>modal('政策同步记录','<p>'+esc(status)+'</p><p>待 API 核验 '+d.pending+' 份 · 附件待补 '+d.missing+' 个</p><p class="note">每天 08:30、18:30 自动同步国务院文件和部门文件，需当前用户登录并联网。系统自动保存正文、可用附件及修订版本。通过本机 ModelBridge 摘录公开标题和正文开头的行业、产品及措施，再在本地匹配分类和产业。标签只提示相关性，不判断利好或利空。</p>'+d.runs.map(r=>'<p class="small">'+esc(r.started.slice(0,16).replace('T',' '))+' · '+(r.finished?'新增 '+r.added+' 份，API 处理 '+r.classified+' 份':'运行中或中断')+'</p>'+JSON.parse(r.errors).map(e=>'<div class="fail">'+esc(e)+'</div>').join('')).join(''))
-  const options=(key,title)=>'<select name="'+key+'" aria-label="'+title+'"><option value="">全部'+title+'</option>'+d.facets[key].filter(x=>x.label).map(x=>'<option '+(pf[key]===x.label?'selected':'')+' value="'+esc(x.label)+'">'+esc(x.label)+' ('+x.n+')</option>').join('')+'</select>'
-  $('tools').innerHTML='<form id="policySearch" class="card"><div class="line"><label class="search">'+icon('search')+'<input type="search" name="q" value="'+esc(pf.q)+'" placeholder="搜索正文、标题或文号"></label>'+options('tag','产业')+options('agency','发文机关')+'</div><div class="line"><span class="muted">发布日期</span><input type="date" name="since" aria-label="起始日期" value="'+esc(pf.since)+'"> 至 <input type="date" name="until" aria-label="截止日期" value="'+esc(pf.until)+'"><div class="spacer"></div><button type="button" id="policyClear" class="plain">清空</button><button class="secondary">查询</button></div></form>'
-  const form=$('policySearch')
-  form.onsubmit=e=>{e.preventDefault();pf={...pf,...Object.fromEntries(new FormData(form)),offset:0};policyPage()}
-  form.onchange=e=>{if(e.target.tagName==='SELECT'||e.target.type==='date')form.requestSubmit()}
-  $('policyClear').onclick=()=>{pf={offset:0};policyPage()}
-  $('result').innerHTML='<div class="policyMeta">'+esc(status)+' · '+d.pending+' 份待 API 核验'+(d.run&&JSON.parse(d.run.errors).length?' · 部分未完成，请查看同步记录':'')+'</div><div class="card" id="policyRows">'+
-   (d.items.map(r=>'<article class="policyItem"><div class="policyInfo"><b>'+esc(r.category)+'</b> '+esc(r.published)+' · '+esc(r.agency||r.channel)+(r.number?' · '+esc(r.number):'')+'</div><button class="policyTitle" data-doc="'+r.id+'">'+esc(r.title)+'</button><div class="policyTags">'+r.tags.map(t=>'<button data-tag="'+esc(t)+'">'+esc(t)+'</button>').join('')+'<span class="small">'+(r.labeled?'':'本地初分 ')+(r.attachments?'附件 '+r.attachments:'')+'</span><div class="spacer"></div>'+policyLink(r.url,'原文')+'</div></article>').join('')||'<p class="empty">没有符合条件的政策文件</p>')+'</div><div class="policyPages"><button id="pPrev" '+(!pf.offset?'disabled':'')+'>上一页</button>'+ (Math.floor(pf.offset/25)+1)+' / '+Math.max(1,Math.ceil(d.total/25))+'<button id="pNext" '+(pf.offset+25>=d.total?'disabled':'')+'>下一页</button></div>'
-  $('pPrev').onclick=()=>{pf.offset-=25;window.scrollTo(0,0);policyPage()}
-  $('pNext').onclick=()=>{pf.offset+=25;window.scrollTo(0,0);policyPage()}
-  $('policyRows').querySelectorAll('[data-tag]').forEach(b=>b.onclick=()=>choose('tag',b.dataset.tag))
-  $('policyRows').querySelectorAll('[data-doc]').forEach(b=>b.onclick=()=>policyDetail(b.dataset.doc))
- }catch(e){if(page==='policy')$('result').textContent='读取失败 · '+e.message}
-}
-async function policyDetail(doc){
- try{
-  const r=await post('policies',{doc})
-  if(page!=='policy')return
-  modal('政策文件','<section id="policyDetail"><h2>'+esc(r.title)+'</h2><p>'+esc([r.agency,r.number,r.topic].filter(Boolean).join(' · '))+'</p><p class="small">发布 '+esc(r.published)+(r.formed?' · 成文 '+esc(r.formed):'')+' · 收录 '+esc(r.captured.slice(0,16).replace('T',' '))+'</p>'+policyLink(r.url,'查看官方原文')+'<p class="note">'+esc(r.category)+' · '+esc(r.tags.join(' / '))+'<br>'+(r.labeled?(r.evidence.length?'API 摘录并本地匹配':'API 未摘得明确字段，沿用本地分类'):'本地初分，等待 API 核验')+'</p>'+
-    (r.validity.length?'<details open><summary>施行、期限及废止条款 · 请核对适用对象</summary>'+r.validity.map(t=>'<p>'+esc(t)+'</p>').join('')+'</details>':'')+
-    (r.evidence.length?'<details><summary>查看分类依据</summary>'+r.evidence.map(f=>'<p class="small">'+esc(f.field)+' · '+esc(f.quote)+'</p>').join('')+'</details>':'')+
-    (r.versions.length>1?'<label>历史版本 <select id="pVersion">'+r.versions.map(v=>'<option value="'+v.id+'" '+(v.id===r.id?'selected':'')+'>'+esc(v.captured)+'</option>').join('')+'</select></label>':'')+
-    r.files.map(f=>'<p>'+policyLink(f.url,f.name)+(f.hash?'　<a class="policyLink" href="/policy-file/'+f.fid+'">下载存档</a>':' · 待补存')+'</p>').join('')+
-    '<div class="policyBody">'+esc(r.body)+'</div></section>')
-  if($('pVersion'))$('pVersion').onchange=e=>policyDetail(e.target.value)
- }catch(e){toast(e.message)}
-}
-init()
+api('list').then(v=>{state=v;go(0)}).catch(fail)
